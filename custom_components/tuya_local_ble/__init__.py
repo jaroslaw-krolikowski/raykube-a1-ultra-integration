@@ -1,6 +1,7 @@
 """The Tuya BLE integration."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import time
@@ -34,6 +35,7 @@ from .const import (
     DOMAIN,
     PERIODIC_REFRESH_INTERVAL,
     PERMANENT_CHECK_INTERVAL,
+    STARTUP_TIMEOUT,
     get_connection_mode,
 )
 from .devices import TuyaBLECoordinator, TuyaBLEData, get_device_product_info
@@ -180,18 +182,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     coordinator = TuyaBLECoordinator(hass, device)
 
-    '''
+    # Bounded: a lock that does not answer used to keep the entry (and HA
+    # startup) waiting through up to 100 connect attempts, and a final failure
+    # was an unhandled error that HA never retried.
     try:
-        await device.update()
-    except BLEAK_EXCEPTIONS as ex:
+        await asyncio.wait_for(device.update(), STARTUP_TIMEOUT)
+    except (asyncio.TimeoutError, *BLEAK_EXCEPTIONS) as ex:
+        try:
+            await device.stop()
+        except Exception:  # noqa: BLE001 - best-effort cleanup
+            _LOGGER.debug("%s: stop after failed setup failed", address, exc_info=True)
         raise ConfigEntryNotReady(
             f"Could not communicate with Tuya BLE device with address {address}"
         ) from ex
-    '''
-    #hass.async_create_task(device.update())
 
-    await device.update()
-    
     mode = get_connection_mode(entry.options)
     sleepy_lock = device.product_id in ("hc7n0urm", "y2yaegze")
     if sleepy_lock:
