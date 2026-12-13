@@ -715,12 +715,17 @@ class TuyaBLEDevice:
 
     async def _execute_disconnect(self) -> None:
         """Execute disconnection."""
+        # Set before taking the lock: reconnect tasks already queued on it
+        # check the flag and give up instead of starting a new connect loop.
+        self._expected_disconnect = True
         async with self._connect_lock:
             client = self._client
-            self._expected_disconnect = True
             self._client = None
             if client and client.is_connected:
-                await client.stop_notify(self._characteristic_notify)
+                try:
+                    await client.stop_notify(self._characteristic_notify)
+                except Exception:  # noqa: BLE001 - e.g. notify never started
+                    _LOGGER.debug("%s: stop_notify failed", self.address, exc_info=True)
                 await client.disconnect()
         async with self._seq_num_lock:
             self._current_seq_num = 1
@@ -757,11 +762,17 @@ class TuyaBLEDevice:
         async with self._connect_lock:
             # Check again while holding the lock
             await asyncio.sleep(0.01)
+            if self._expected_disconnect:
+                return
             if self._client and self._client.is_connected and self._is_paired:
                 return
             self._update_connection(state="connecting", connect_attempts=0)
             attempts_count = 100
+            client = None
             while attempts_count > 0:
+                if self._expected_disconnect:  # stop() was called while connecting
+                    await self._abandon_connect(client)
+                    return
                 attempts_count -= 1
                 if attempts_count == 0:
                     _LOGGER.error(
@@ -823,7 +834,7 @@ class TuyaBLEDevice:
                             self._notification_handler,
                             bluez={"use_start_notify": True},
                         )
-                    except:  # [BLEAK_EXCEPTIONS, BleakNotFoundError]:
+                    except Exception:  # noqa: BLE001 - not bare: let CancelledError through
                         self._client = None
                         _LOGGER.error("%s: starting notifications failed",
                                       self.address, exc_info=True)
@@ -859,7 +870,7 @@ class TuyaBLEDevice:
                             )
                             self._connection_error("device info request failed")
                             continue
-                    except:  # [BLEAK_EXCEPTIONS, BleakNotFoundError]:
+                    except Exception:  # noqa: BLE001 - not bare: let CancelledError through
                         self._client = None
                         _LOGGER.error("%s: Sending device info request failed",
                                       self.address, exc_info=True)
@@ -884,7 +895,7 @@ class TuyaBLEDevice:
                             )
                             self._connection_error("pairing request failed")
                             continue
-                    except:  # [BLEAK_EXCEPTIONS, BleakNotFoundError]:
+                    except Exception:  # noqa: BLE001 - not bare: let CancelledError through
                         self._client = None
                         _LOGGER.error("%s: Sending pairing request failed",
                                       self.address, exc_info=True)
@@ -894,6 +905,10 @@ class TuyaBLEDevice:
                     continue
 
                 break
+
+            if self._expected_disconnect:  # stop() came during the handshake
+                await self._abandon_connect(client)
+                return
 
         if self._client:
             if self._client.is_connected:
@@ -913,6 +928,17 @@ class TuyaBLEDevice:
             _LOGGER.error("%s: No client device", self.address)
             self._connection_error("no client device")
             self._update_connection(state="error")
+
+    async def _abandon_connect(self, client: BleakClientWithServiceCache | None) -> None:
+        """Drop a connect that stop() overtook; called with _connect_lock held."""
+        self._client = None
+        self._is_paired = False
+        if client is not None and client.is_connected:
+            try:
+                await client.disconnect()
+            except Exception:  # noqa: BLE001 - best effort, device is being stopped
+                _LOGGER.debug("%s: disconnect after stop failed", self.address, exc_info=True)
+        self._update_connection(state="disconnected")
 
     async def _reconnect(self) -> None:
         """Attempt a reconnect"""
@@ -1238,7 +1264,7 @@ class TuyaBLEDevice:
                         packet,
                         False,
                     )
-                except:
+                except Exception:  # noqa: BLE001 - not bare: let CancelledError through
                     _LOGGER.error(
                         "%s: Error during sending packet",
                         self.address,

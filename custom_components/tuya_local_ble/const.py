@@ -43,6 +43,10 @@ PERIODIC_REFRESH_INTERVAL: Final = 300  # s
 ADVERTISEMENT_REFRESH_MIN_INTERVAL: Final = 10  # s between two reads
 ADVERTISEMENT_FALLBACK_INTERVAL: Final = 1800  # s
 PERMANENT_CHECK_INTERVAL: Final = 60  # s
+# Upper bound for the first connect + status read in async_setup_entry; past it
+# the entry is ConfigEntryNotReady and Home Assistant retries it in the background.
+STARTUP_TIMEOUT: Final = 90  # s
+STOP_TIMEOUT: Final = 15  # s, disconnect after a failed setup
 
 
 def get_connection_mode(options) -> str:
