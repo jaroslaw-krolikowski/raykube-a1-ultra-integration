@@ -73,6 +73,31 @@ def test_stop_ends_queued_connect_loops_promptly():
     assert device.connection.state == "disconnected"
 
 
+def test_connect_overtaken_by_stop_is_closed():
+    """A handshake that finishes after stop() was requested must not leave a link."""
+    device = TuyaBLEDevice(None, SimpleNamespace(address=LOCK_MAC, name="lock"))
+    client = MagicMock(is_connected=True)
+    client.start_notify = AsyncMock()
+    client.disconnect = AsyncMock()
+
+    async def handshake_step(*args, **kwargs):
+        device._expected_disconnect = True  # stop() requested meanwhile
+        return True
+
+    async def scenario():
+        with patch(
+            "tuya_ble.tuya_ble.establish_connection", AsyncMock(return_value=client)
+        ), patch.object(device, "_select_characteristics"), patch.object(
+            device, "_send_packet_while_connected", handshake_step
+        ):
+            await asyncio.wait_for(device._ensure_connected(), 1)
+
+    asyncio.run(scenario())
+    client.disconnect.assert_awaited_once()
+    assert device._client is None
+    assert device.connection.state == "disconnected"
+
+
 def test_stop_disconnects_even_if_stop_notify_fails():
     device = TuyaBLEDevice(None, SimpleNamespace(address=LOCK_MAC, name="lock"))
     client = MagicMock(is_connected=True)

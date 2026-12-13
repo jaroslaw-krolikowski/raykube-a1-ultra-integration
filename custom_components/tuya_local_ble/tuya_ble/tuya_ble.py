@@ -768,9 +768,10 @@ class TuyaBLEDevice:
                 return
             self._update_connection(state="connecting", connect_attempts=0)
             attempts_count = 100
+            client = None
             while attempts_count > 0:
                 if self._expected_disconnect:  # stop() was called while connecting
-                    self._update_connection(state="disconnected")
+                    await self._abandon_connect(client)
                     return
                 attempts_count -= 1
                 if attempts_count == 0:
@@ -905,6 +906,10 @@ class TuyaBLEDevice:
 
                 break
 
+            if self._expected_disconnect:  # stop() came during the handshake
+                await self._abandon_connect(client)
+                return
+
         if self._client:
             if self._client.is_connected:
                 if self._is_paired:
@@ -923,6 +928,17 @@ class TuyaBLEDevice:
             _LOGGER.error("%s: No client device", self.address)
             self._connection_error("no client device")
             self._update_connection(state="error")
+
+    async def _abandon_connect(self, client: BleakClientWithServiceCache | None) -> None:
+        """Drop a connect that stop() overtook; called with _connect_lock held."""
+        self._client = None
+        self._is_paired = False
+        if client is not None and client.is_connected:
+            try:
+                await client.disconnect()
+            except Exception:  # noqa: BLE001 - best effort, device is being stopped
+                _LOGGER.debug("%s: disconnect after stop failed", self.address, exc_info=True)
+        self._update_connection(state="disconnected")
 
     async def _reconnect(self) -> None:
         """Attempt a reconnect"""
