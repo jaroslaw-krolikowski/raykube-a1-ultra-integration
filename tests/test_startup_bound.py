@@ -43,6 +43,47 @@ def test_cancelled_connect_is_not_swallowed():
     assert connects.await_count == 1
 
 
+def test_stop_ends_queued_connect_loops_promptly():
+    """stop() must not wait for reconnects queued on the connect lock.
+
+    A failed handshake write queues _reconnect() tasks on _connect_lock. Each
+    used to run a fresh 100-attempt loop before stop() got the lock, so a
+    failed setup could hang in cleanup after the startup bound.
+    """
+    from bleak.exc import BleakError
+
+    device = TuyaBLEDevice(None, SimpleNamespace(address=LOCK_MAC, name="lock"))
+    attempts = 0
+
+    async def failing_connect(*args, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        await asyncio.sleep(0.01)
+        raise BleakError("no answer")
+
+    async def scenario():
+        with patch("tuya_ble.tuya_ble.establish_connection", failing_connect):
+            loops = [asyncio.create_task(device._ensure_connected()) for _ in range(3)]
+            await asyncio.sleep(0.05)
+            await asyncio.wait_for(device.stop(), 1)
+            await asyncio.wait_for(asyncio.gather(*loops), 1)
+
+    asyncio.run(scenario())
+    assert attempts < 20  # 3 full loops would be 300
+    assert device.connection.state == "disconnected"
+
+
+def test_stop_disconnects_even_if_stop_notify_fails():
+    device = TuyaBLEDevice(None, SimpleNamespace(address=LOCK_MAC, name="lock"))
+    client = MagicMock(is_connected=True)
+    client.stop_notify = AsyncMock(side_effect=RuntimeError("No notify session"))
+    client.disconnect = AsyncMock()
+    device._client = client
+
+    asyncio.run(device.stop())
+    client.disconnect.assert_awaited_once()
+
+
 class FakeDevice:
     """TuyaBLEDevice stand-in whose first status read we control."""
 

@@ -24,6 +24,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
 from .tuya_ble import SOURCE_HOME_ASSISTANT, TuyaBLEDataPointType, TuyaBLEDevice
+from .tuya_ble.exceptions import TuyaBLEDeviceError
 
 from .keyman import HASSTuyaBLEDeviceManager
 from .const import (
@@ -36,6 +37,7 @@ from .const import (
     PERIODIC_REFRESH_INTERVAL,
     PERMANENT_CHECK_INTERVAL,
     STARTUP_TIMEOUT,
+    STOP_TIMEOUT,
     get_connection_mode,
 )
 from .devices import TuyaBLECoordinator, TuyaBLEData, get_device_product_info
@@ -187,9 +189,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # was an unhandled error that HA never retried.
     try:
         await asyncio.wait_for(device.update(), STARTUP_TIMEOUT)
-    except (asyncio.TimeoutError, *BLEAK_EXCEPTIONS) as ex:
+    except (asyncio.TimeoutError, TuyaBLEDeviceError, *BLEAK_EXCEPTIONS) as ex:
         try:
-            await device.stop()
+            await asyncio.wait_for(device.stop(), STOP_TIMEOUT)
         except Exception:  # noqa: BLE001 - best-effort cleanup
             _LOGGER.debug("%s: stop after failed setup failed", address, exc_info=True)
         raise ConfigEntryNotReady(

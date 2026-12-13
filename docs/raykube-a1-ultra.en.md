@@ -473,7 +473,7 @@ Replace the entity ids (`lock.your_lock` etc.) with your own from the device pag
   HA reads it from the lock at startup and, if that fails, retries about 20 s later and then every
   2 minutes, up to 3 times.
 - If the lock does not answer within 90 s while HA starts (out of range, asleep, adapter busy), the
-  integration shows as *Retrying setup* and HA retries it by itself, without holding up the rest of the startup.
+  integration shows as *Retrying setup* and HA retries it by itself in the background.
 - The battery lock sleeps between commands. HA connects on demand, so every change takes a few seconds.
   Settings are refreshed on every connection (snapshot), with **Refresh status**, or permanently with
   the *Permanent connection (24/7)* connection mode (an ESPHome BLE proxy is recommended then).

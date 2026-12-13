@@ -715,12 +715,17 @@ class TuyaBLEDevice:
 
     async def _execute_disconnect(self) -> None:
         """Execute disconnection."""
+        # Set before taking the lock: reconnect tasks already queued on it
+        # check the flag and give up instead of starting a new connect loop.
+        self._expected_disconnect = True
         async with self._connect_lock:
             client = self._client
-            self._expected_disconnect = True
             self._client = None
             if client and client.is_connected:
-                await client.stop_notify(self._characteristic_notify)
+                try:
+                    await client.stop_notify(self._characteristic_notify)
+                except Exception:  # noqa: BLE001 - e.g. notify never started
+                    _LOGGER.debug("%s: stop_notify failed", self.address, exc_info=True)
                 await client.disconnect()
         async with self._seq_num_lock:
             self._current_seq_num = 1
@@ -757,11 +762,16 @@ class TuyaBLEDevice:
         async with self._connect_lock:
             # Check again while holding the lock
             await asyncio.sleep(0.01)
+            if self._expected_disconnect:
+                return
             if self._client and self._client.is_connected and self._is_paired:
                 return
             self._update_connection(state="connecting", connect_attempts=0)
             attempts_count = 100
             while attempts_count > 0:
+                if self._expected_disconnect:  # stop() was called while connecting
+                    self._update_connection(state="disconnected")
+                    return
                 attempts_count -= 1
                 if attempts_count == 0:
                     _LOGGER.error(
