@@ -145,6 +145,22 @@ def test_lock_and_unlock_payloads_unchanged():
     )
 
 
+def test_unlock_uses_the_member_id_from_ble_unlock_check():
+    """Not every lock has member id 00 01 (issue #18: 00 02)."""
+    device = make_device()
+    check = b"\x00\x02" + base64.b64decode(UNLOCK_CHECK)[2:]
+    device._device_info.ble_unlock_check = base64.b64encode(check).decode()
+    sent = capture_writes(device)
+
+    write(device, 6, TuyaBLEDataPointType.DT_BOOL, True)
+
+    assert sent[0][1] == (
+        bytes.fromhex("000000000147000013ffff0002")
+        + b"12345678"
+        + bytes.fromhex("01aabbccdd0001")
+    )
+
+
 def test_keepalive_dp52_is_never_sent():
     device = make_device()
     sent = capture_writes(device)

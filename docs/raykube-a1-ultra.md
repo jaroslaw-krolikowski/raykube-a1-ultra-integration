@@ -39,8 +39,11 @@ Ten fork wysyła ją jako `enum`.
    Albo ręcznie: skopiuj `custom_components/tuya_local_ble` do `config/custom_components/`.
 2. Fork ma tę samą domenę (`tuya_local_ble`) co ShonP40/Tuya-BLE, więc **zastępuje** oryginał.
    Jeśli oryginał jest zainstalowany, usuń go z HACS (zostaw wpis integracji i `devices.json`) i zainstaluj fork.
-3. Uzupełnij `config/tuya_local_ble/devices.json` (niżej) i zrestartuj HA.
-4. Zamek pojawi się jako wykryty w *Ustawienia → Urządzenia i usługi*. Możesz go też dodać ręcznie:
+3. Jeśli zamek jest sparowany z bramką Bluetooth Tuya, odparuj go od niej w aplikacji Smart Life/Tuya.
+   Bramka zajmuje połączenie z zamkiem, a samo odłączenie jej od zasilania może nie wystarczyć.
+   Po odparowaniu pobierz dane z Tuya Cloud **ponownie** (niżej): `local_key` i `ble_unlock_check` mogą się zmienić.
+4. Uzupełnij `config/tuya_local_ble/devices.json` (niżej) i zrestartuj HA.
+5. Zamek pojawi się jako wykryty w *Ustawienia → Urządzenia i usługi*. Możesz go też dodać ręcznie:
    *Dodaj integrację → Raykube A1 Ultra (Tuya BLE)* i wybrać zamek z listy.
 
 Jeśli przy dodawaniu pojawia się komunikat, że HA nie widzi żadnego urządzenia Tuya BLE, to Bluetooth
