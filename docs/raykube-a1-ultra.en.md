@@ -39,8 +39,11 @@ This fork sends it as `enum`.
    Or manually: copy `custom_components/tuya_local_ble` to `config/custom_components/`.
 2. The fork uses the same domain (`tuya_local_ble`) as ShonP40/Tuya-BLE, so it **replaces** the original.
    If the original is installed, remove it from HACS (keep the integration entry and `devices.json`) and install the fork.
-3. Fill in `config/tuya_local_ble/devices.json` (below) and restart HA.
-4. The lock shows up as discovered in *Settings → Devices & services*. You can also add it manually:
+3. If the lock is paired with a Tuya Bluetooth gateway, unbind it from the gateway in the Smart Life/Tuya app.
+   The gateway takes the connection to the lock, and just unplugging it may not be enough.
+   After unbinding, fetch the data from the Tuya Cloud **again** (below): `local_key` and `ble_unlock_check` may change.
+4. Fill in `config/tuya_local_ble/devices.json` (below) and restart HA.
+5. The lock shows up as discovered in *Settings → Devices & services*. You can also add it manually:
    *Add integration → Raykube A1 Ultra (Tuya BLE)* and pick the lock from the list.
 
 If adding it says that HA does not see any Tuya BLE device, Bluetooth in HA does not see the lock.

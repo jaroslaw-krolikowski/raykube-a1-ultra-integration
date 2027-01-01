@@ -2154,12 +2154,15 @@ class TuyaBLEDevice:
     def _build_raykube_unlock_v4_data(self) -> bytes:
         """Build the Raykube/TuyaOS FD50 V4 remote-unlock payload.
 
-        `ble_unlock_check` is a base64 encoded raw Tuya status field. For the
-        verified lock it decodes to:
-        00 01 ff ff <8 ASCII digits> 01 <4 bytes> 00 00
+        `ble_unlock_check` is a base64 encoded raw Tuya status field. It
+        decodes to:
+        <member id:2> ff ff <8 ASCII digits> 01 <4 bytes> 00 00
 
         The V4 command payload sent by the official app is:
-        00000000 01 47 000013 ffff 0001 <8 ASCII digits> 01 <4 bytes> 00 01
+        00000000 01 47 000013 ffff <member id:2> <8 ASCII digits> 01 <4 bytes> 00 01
+
+        The member id depends on the lock (00 01 and 00 02 seen); with a wrong
+        one the lock does not unlock.
         """
         if not self.ble_unlock_check:
             raise TuyaBLEDeviceError(
@@ -2178,10 +2181,11 @@ class TuyaBLEDevice:
         if len(check) < 19:
             raise TuyaBLEDataLengthError()
 
+        member_id = check[0:2]
         prefix = check[2:4]
         check_code = check[4:12]
         check_key = check[13:17]
-        return b"\x00\x00\x00\x00\x01\x47\x00\x00\x13" + prefix + b"\x00\x01" + check_code + b"\x01" + check_key + b"\x00\x01"
+        return b"\x00\x00\x00\x00\x01\x47\x00\x00\x13" + prefix + member_id + check_code + b"\x01" + check_key + b"\x00\x01"
 
     def _build_fd50_v4_dp_data(self, dp_id: int) -> bytes:
         """Build a TuyaOS FD50 V4 datapoint write with the DP's real type."""
